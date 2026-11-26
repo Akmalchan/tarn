@@ -50,14 +50,14 @@ that file goes only where you save it.
 
 Only these features send anything, and only when you use them.
 
-| When you…                                     | What's sent                                            | To                                                        |
-| --------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------- |
-| Press Enter in the search box                 | What you typed                                         | Your browser's own search engine, as from the address bar |
-| Press the microphone                          | Your voice, while it's listening                       | Your browser's speech service (in Chrome, Google)         |
-| Drop, pick or paste an image into Google Lens | That image, or its link                                | Google Lens                                               |
-| Open AI Mode                                  | Your question                                          | Google                                                    |
-| Search for a place in a Weather widget        | What you type there                                    | Open-Meteo                                                |
-| Have a Weather widget with a place chosen     | That place's coordinates, rounded to about a kilometer | Open-Meteo, or Google's Weather API if you choose it      |
+| When you…                                                               | What's sent                                            | To                                                        |
+| ----------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------- |
+| Press Enter in the search box, or on a search typed in the command line | What you typed                                         | Your browser's own search engine, as from the address bar |
+| Press the microphone                                                    | Your voice, while it's listening                       | Your browser's speech service (in Chrome, Google)         |
+| Drop, pick or paste an image into Google Lens                           | That image, or its link                                | Google Lens                                               |
+| Open AI Mode                                                            | Your question                                          | Google                                                    |
+| Search for a place in a Weather widget                                  | What you type there                                    | Open-Meteo                                                |
+| Have a Weather widget with a place chosen                               | That place's coordinates, rounded to about a kilometer | Open-Meteo, or Google's Weather API if you choose it      |
 
 A few details:
 

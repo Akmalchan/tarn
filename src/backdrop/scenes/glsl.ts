@@ -14,11 +14,11 @@ void main() {
 `;
 
 /**
- * Shared prelude for every scene. A scene defines
- * `vec3 scene(vec2 uv, float t)`, where `uv` is centered and
- * aspect-corrected (y spans -0.5..0.5) and `t` is scaled time.
+ * What every fragment shader gets: uniforms, hashes, noise and the dither.
+ * A full-screen scene adds `vec3 scene(vec2 uv, float t)` (see
+ * {@link fragmentSource}); a mesh scene writes its own `main()`.
  */
-const PRELUDE = /* glsl */ `#version 300 es
+const COMMON = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 
@@ -102,20 +102,58 @@ float fbmFast(vec2 p) {
   return sum;
 }
 
+// Dither to hide 8-bit banding in smooth gradients: interleaved gradient
+// noise, float math only (an integer hash per pixel was a large share of
+// a big frame's cost on GPUs with slow integer math). In -0.5..0.5 / 255.
+float dither() {
+  return (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+}
+`;
+
+/**
+ * A full-screen scene defines `vec3 scene(vec2 uv, float t)`, where `uv`
+ * is centered and aspect-corrected (y spans -0.5..0.5) and `t` is scaled
+ * time.
+ */
+const FULL_SCREEN_MAIN = /* glsl */ `
 vec3 scene(vec2 uv, float t);
 
 void main() {
   vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / uResolution.y;
-  vec3 color = scene(uv, uTime);
-  // Dither to hide 8-bit banding in smooth gradients: interleaved gradient
-  // noise, float math only (an integer hash per pixel was a large share of
-  // a big frame's cost on GPUs with slow integer math).
-  float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  color += (dither - 0.5) / 255.0;
-  outColor = vec4(color, 1.0);
+  outColor = vec4(scene(uv, uTime) + dither(), 1.0);
 }
 `;
 
 export function fragmentSource(body: string): string {
-  return PRELUDE + body;
+  return COMMON + FULL_SCREEN_MAIN + body;
+}
+
+/**
+ * A mesh scene's fragment shader: the shared prelude, then the scene's own
+ * inputs and `main()`, which writes `outColor`.
+ */
+/**
+ * Samples per pixel for a mesh's edges (fewer if the GPU has fewer). The
+ * renderer and the cost bench both use it.
+ */
+export const MESH_SAMPLES = 2;
+
+export function meshFragmentSource(body: string): string {
+  return COMMON + body;
+}
+
+/**
+ * A mesh scene's vertex shader: the same uniforms as the fragment side,
+ * then the scene's own outputs and `main()`, which places vertex
+ * `gl_VertexID` (no buffers: the mesh is made from the id).
+ */
+export function meshVertexSource(body: string): string {
+  return /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec3 uColors[4];
+${body}`;
 }

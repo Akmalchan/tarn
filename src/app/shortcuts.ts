@@ -9,13 +9,17 @@ import type {MessageKey} from '../i18n/messages/en';
 
 /**
  * Keyboard shortcuts on the new tab (docs/architecture.md, "Keyboard").
- * Only the ones people already know from other apps: Cmd/Ctrl+K or / to
- * search (Slack, Linear, GitHub; Google, YouTube), ? for the list (Gmail,
- * GitHub), Esc to leave. Bookmarks take Alt/Option + 1-9: Cmd/Ctrl + 1-9
- * switch tabs, and a bare number is too easy to press by accident.
+ * Only the ones people already know from other apps: Cmd/Ctrl+K to search
+ * (Slack, Linear, GitHub), / for the command line (Slack, Discord, Notion:
+ * a slash starts a command), ? for the list (Gmail, GitHub), Esc to leave. Bookmarks take Alt/Option + 1-9: Cmd/Ctrl + 1-9
+ * switch tabs, and a bare number is too easy to press by accident. The
+ * command line takes the key under Esc, as a game's console does.
  */
 export type Shortcut =
-  {kind: 'search'} | {kind: 'site'; number: number} | {kind: 'help'};
+  | {kind: 'search'}
+  | {kind: 'site'; number: number}
+  | {kind: 'help'}
+  | {kind: 'command'};
 
 /** The parts of a keydown that decide a shortcut. */
 export interface KeyPress {
@@ -46,7 +50,13 @@ export function shortcutFor(press: KeyPress, mac = IS_MAC): Shortcut | null {
       ? {kind: 'site', number: Number(digit)}
       : null;
   }
-  if (press.key === '/') return {kind: 'search'};
+  if (press.key === '/') return {kind: 'command'};
+  // By its place on the keyboard: other layouts type a letter there. On
+  // a Mac's ISO keyboard (the tall Enter) browsers report that place as
+  // the key by the left Shift, and the other way around.
+  const underEsc =
+    press.code === 'Backquote' || (mac && press.code === 'IntlBackslash');
+  if (underEsc && !press.shiftKey) return {kind: 'command'};
   if (press.key === '?') return {kind: 'help'};
   return null;
 }
@@ -102,8 +112,9 @@ export function keyName(
 /** The list the ? sheet and the settings panel show, in this platform's keys. */
 export function shortcutList(mac = IS_MAC): readonly ShortcutRow[] {
   return [
-    {chords: [[keyName('command', mac), 'K'], ['/']], label: 'keys.search'},
+    {chords: [[keyName('command', mac), 'K']], label: 'keys.search'},
     {chords: [[keyName('alt', mac), '1–9']], label: 'keys.sites'},
+    {chords: [['/'], ['`']], label: 'command.title'},
     {chords: [['?']], label: 'keys.help'},
     {chords: [[keyName('esc', mac)]], label: 'keys.leave'},
   ];

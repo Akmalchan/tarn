@@ -8,7 +8,7 @@
     "description": "Title of the side panel, which holds Tarn's settings. 12 characters at most."
   },
   "extDescription": {
-    "message": "每个标签页，都有一个宁静清晰的开始。",
+    "message": "自定义你的新标签页：动态壁纸、时钟样式、搜索、笔记、任务、天气，以及自己编写的小组件。免费且注重隐私。",
     "description": "Store and extension-page description."
   }
 }

@@ -27,7 +27,7 @@ const press = (key: string, code: string, extra: Partial<KeyPress> = {}) =>
   }) satisfies KeyPress;
 
 describe('shortcutFor', () => {
-  it('searches with Cmd+K on a Mac and Ctrl+K elsewhere, or /', () => {
+  it('searches with Cmd+K on a Mac and Ctrl+K elsewhere', () => {
     const k = press('k', 'KeyK');
     expect(shortcutFor({...k, metaKey: true}, true)).toEqual({kind: 'search'});
     expect(shortcutFor({...k, ctrlKey: true}, false)).toEqual({
@@ -35,7 +35,6 @@ describe('shortcutFor', () => {
     });
     expect(shortcutFor({...k, ctrlKey: true}, true)).toBeNull();
     expect(shortcutFor({...k, metaKey: true}, false)).toBeNull();
-    expect(shortcutFor(press('/', 'Slash'))).toEqual({kind: 'search'});
   });
 
   it('finds K by its physical key in other alphabets', () => {
@@ -54,6 +53,27 @@ describe('shortcutFor', () => {
       number: 9,
     });
     expect(shortcutFor(press('0', 'Digit0', {altKey: true}))).toBeNull();
+  });
+
+  it('opens the command line with /, wherever the layout puts it', () => {
+    expect(shortcutFor(press('/', 'Slash'))).toEqual({kind: 'command'});
+    expect(shortcutFor(press('/', 'Digit7', {shiftKey: true}))).toEqual({
+      kind: 'command',
+    });
+  });
+
+  it('opens the command line with the key under Esc, whatever it types', () => {
+    expect(shortcutFor(press('`', 'Backquote'))).toEqual({kind: 'command'});
+    expect(shortcutFor(press('ё', 'Backquote'))).toEqual({kind: 'command'});
+    expect(shortcutFor(press('~', 'Backquote', {shiftKey: true}))).toBeNull();
+    // A Mac's ISO keyboard reports the key under Esc as this one.
+    expect(shortcutFor(press('§', 'IntlBackslash'), true)).toEqual({
+      kind: 'command',
+    });
+    expect(shortcutFor(press('<', 'IntlBackslash'), false)).toBeNull();
+    expect(
+      shortcutFor(press('`', 'Backquote', {metaKey: true}), true),
+    ).toBeNull();
   });
 
   it('leaves bare numbers and letters alone', () => {

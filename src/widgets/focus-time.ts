@@ -62,3 +62,88 @@ export function cleanDuration(text: string): string {
     .split(':');
   return parts.slice(0, 3).join(':').slice(0, MAX_LENGTH);
 }
+
+/** Quick lengths offered on a wide tile, in minutes. */
+export const PRESETS = [15, 25, 45] as const;
+
+// ---- Days ------------------------------------------------------------------
+// The timer can count days to (or since) a date instead of minutes. A day
+// is stored as "2026-12-17" and read in the computer's own time zone.
+
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+
+/** The parts of a stored day, or null if it isn't a real date. */
+function dayParts(day: unknown): [number, number, number] | null {
+  if (typeof day !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return null;
+  const [y, m, d] = match.slice(1).map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  // "2026-02-31" rolls over into March: not a real date.
+  const real = date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  return real && y >= 1900 && y <= 2999 ? [y, m, d] : null;
+}
+
+/** The day as stored if it is a real date ("2026-12-17"), else null. */
+export function parseDay(day: unknown): string | null {
+  return dayParts(day) ? (day as string) : null;
+}
+
+/** Midnight at the start of `day`, on this computer's clock. */
+export function dayStart(day: string): number {
+  const [y, m, d] = dayParts(day) ?? [1970, 1, 1];
+  return new Date(y, m - 1, d).getTime();
+}
+
+/** Today (at `now`) as a stored day. */
+export function today(now: number): string {
+  const date = new Date(now);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * Whole calendar days from today to `day`: 1 is tomorrow, -1 yesterday.
+ * Counted on the calendar, not in 24-hour steps, so a daylight saving
+ * change never makes a day go missing.
+ */
+export function daysUntil(day: string, now: number): number {
+  const [y, m, d] = dayParts(day) ?? [1970, 1, 1];
+  const date = new Date(now);
+  const from = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((Date.UTC(y, m - 1, d) - from) / DAY_MS);
+}
+
+/** What the tile shows for a day. */
+export type DayCount =
+  | {readonly kind: 'today'}
+  /** The day before: hours until it starts. */
+  | {readonly kind: 'hours'; readonly value: number}
+  | {readonly kind: 'until'; readonly value: number}
+  | {readonly kind: 'since'; readonly value: number};
+
+export function dayCount(day: string, now: number): DayCount {
+  const days = daysUntil(day, now);
+  if (days === 0) return {kind: 'today'};
+  if (days < 0) return {kind: 'since', value: -days};
+  if (days > 1) return {kind: 'until', value: days};
+  const hours = Math.ceil((dayStart(day) - now) / HOUR_MS);
+  return {kind: 'hours', value: Math.min(Math.max(hours, 1), 24)};
+}
+
+/**
+ * How much of the wait is left, 1 to 0: from `since` (when the day was
+ * set) to the start of the day. 0 once the day is here or past.
+ */
+export function dayLeft(day: string, since: number, now: number): number {
+  const start = dayStart(day);
+  if (now >= start) return 0;
+  if (since >= start || now <= since) return 1;
+  return (start - now) / (start - since);
+}
+
+/** Until the next whole hour (a few ms after), when a day count can change. */
+export function nextHourMs(now: number): number {
+  return HOUR_MS - (now % HOUR_MS) + 50;
+}

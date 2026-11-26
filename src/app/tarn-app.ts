@@ -7,6 +7,7 @@ import {LitElement, css, html, nothing} from 'lit';
 import {browser} from 'wxt/browser';
 import {startsStill, type TarnBackdrop} from '../backdrop/tarn-backdrop';
 import './tarn-settings-button';
+import '../command/tarn-command';
 import '../widgets/tarn-board';
 import '../widgets/tarn-clock';
 import {clockInk, clockTone} from '../widgets/clock-faces';
@@ -425,6 +426,10 @@ export class TarnApp extends LitElement {
         this.revealed
           ? html`<div class="controls" ?data-in-place=${this.revealed.inPlace}>
               <tarn-settings-button></tarn-settings-button>
+              ${
+                // Arranging has the page's attention.
+                this.editing ? nothing : html`<tarn-command></tarn-command>`
+              }
             </div>`
           : nothing
       }
@@ -638,7 +643,13 @@ export class TarnApp extends LitElement {
     // In a text field, keys are typing (Option + 1 types "¡"); only the
     // search chord reaches out of it, as in other apps.
     const chord = event.metaKey || event.ctrlKey;
-    if (isTyping(event) && !(chord && shortcut.kind === 'search')) return;
+    if (
+      isTyping(event) &&
+      !(chord && shortcut.kind === 'search') &&
+      !(shortcut.kind === 'command' && this.inEmptySearch(event))
+    ) {
+      return;
+    }
     const board = this.renderRoot.querySelector('tarn-board');
     // While arranging, widget contents are inert.
     const widget = <K extends keyof HTMLElementTagNameMap>(tag: K) =>
@@ -658,10 +669,32 @@ export class TarnApp extends LitElement {
         if (this.showKeys) this.closeKeys();
         else this.showKeys = true;
         break;
+      case 'command': {
+        const line = this.renderRoot.querySelector('tarn-command');
+        if (line) line.toggle();
+        else done = false;
+        break;
+      }
     }
     // Only a key that did something is kept from the page.
     if (done) event.preventDefault();
   };
+
+  /**
+   * Whether the key went to the search box while it is empty. A click on
+   * the page usually lands there, so the command line's keys work from it
+   * too; a line that isn't a command searches the web all the same.
+   */
+  private inEmptySearch(event: Event): boolean {
+    const [target, ...rest] = event.composedPath();
+    const search = this.renderRoot.querySelector('tarn-search');
+    return (
+      target instanceof HTMLInputElement &&
+      !target.value &&
+      !!search &&
+      rest.includes(search)
+    );
+  }
 
   private onDragOver = (event: DragEvent) => {
     const kind = draggedKind(event.dataTransfer);

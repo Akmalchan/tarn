@@ -75,6 +75,12 @@ export const en = {
   'tasks.task': 'Task',
   'tasks.done': 'Done',
   'tasks.notDone': 'Not done',
+  'tasks.lists': 'Lists',
+  'tasks.newList': 'New list',
+  'tasks.renameList': 'Rename',
+  'tasks.deleteList': 'Delete list',
+  'tasks.deleteSure': 'Delete it and its tasks',
+  'tasks.listName': 'List name',
 
   // First content of the start widgets (widgets/start.ts)
   'start.note': 'Welcome to Tarn.\nWrite anything here.',
@@ -88,6 +94,15 @@ export const en = {
   'focus.timeLeft': 'Time left',
   'focus.length': 'Timer length, editable',
   'focus.change': 'Click to change',
+  'focus.paused': 'Paused',
+  'focus.endsAt': 'Ends at {time}',
+  'focus.since': 'since {date}',
+  'focus.more': 'Timer options',
+  'focus.days.edit': 'Change the day',
+  'focus.days.title': 'Count the days',
+  'focus.days.name': 'Name',
+  'focus.days.day': 'Day',
+  'focus.days.back': 'Back to timer',
 
   // Favorites
   'favorites.empty': 'Open settings to add your sites.',
@@ -360,6 +375,15 @@ export const en = {
   'panel.whatsNew': 'What’s new',
   'panel.whatsNew.unseen': 'New',
   'panel.rate': 'Rate Tarn',
+  'whatsNew.v1_0_2.wallpapers':
+    'Ten new wallpapers, among them Dusk, Brocade, Chrome and Dune; Canopy is a new picture.',
+  'whatsNew.v1_0_2.tasks': 'Tasks can hold several lists, as tabs on a folder.',
+  'whatsNew.v1_0_2.timer':
+    'The Timer is a ring with quick lengths, and can count the days to a date.',
+  'whatsNew.v1_0_2.command':
+    'A hidden command line: press / to add a task or a note, start the timer or change the wallpaper.',
+  'whatsNew.v1_0_2.glass':
+    'Frosted glass behind widgets is smoother and lighter on the graphics chip.',
   'whatsNew.v1_0_1.fixes': 'Bug fixes and optimizations.',
   'whatsNew.v1_0_0.wallpapers':
     'Sixteen live wallpapers, each with a gauge for how much it asks of your computer.',
@@ -436,6 +460,18 @@ export const en = {
   'search.lens': 'Search with Google Lens',
   'search.openSite': 'Open site',
   'search.searchWeb': 'Search the web',
+  'command.title': 'Command line',
+  'command.hint': 'Type a command',
+  'command.task': 'Add a task',
+  'command.note': 'Add a line to Notes',
+  'command.timer': 'Start the timer',
+  'command.wallpaper': 'Change the wallpaper',
+  'command.addTo': 'Add to {name}',
+  'command.added': 'Added to {name}',
+  'command.started': 'Timer started',
+  'command.noWidget': 'No {name} widget on this page',
+  'command.timerHint': 'Minutes, like 25 or 12:30',
+  'command.full': 'No room left there',
   'panel.search.style': 'Look',
   'panel.search.auto': 'Auto',
   'panel.search.light': 'Light',

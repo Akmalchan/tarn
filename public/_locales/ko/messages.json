@@ -8,7 +8,7 @@
     "description": "Title of the side panel, which holds Tarn's settings. 12 characters at most."
   },
   "extDescription": {
-    "message": "모든 탭을 고요하고 맑게 시작하세요.",
+    "message": "새 탭을 내 마음대로: 움직이는 배경화면, 시계, 검색, 메모, 할 일, 날씨, 직접 코딩하는 위젯까지. 무료이고 개인정보를 지킵니다.",
     "description": "Store and extension-page description."
   }
 }

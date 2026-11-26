@@ -81,19 +81,32 @@ function localArea() {
     : null;
 }
 
-/** Loads a widget's content; `normalize` turns anything stored into a valid value. */
+/**
+ * Loads a widget's content; `normalize` turns anything stored into a valid
+ * value.
+ *
+ * A save that never reached storage.local normally just wins (the mirror
+ * has the newest content). A widget whose content grew since an older Tarn
+ * passes `recover(stored, unsaved)` to decide instead: a tab left open
+ * across an update still runs the old code, knows only the old shape, and
+ * its unsaved copy must not erase what the old shape can't hold (Tasks'
+ * lists, the Timer's day).
+ */
 export async function loadWidgetData<T>(
   id: string,
   normalize: (raw: unknown) => T,
+  recover?: (stored: unknown, unsaved: unknown) => unknown,
 ): Promise<T> {
   const area = localArea();
   if (!area) return normalize(startContent(id));
-  // A save that never reached storage.local: the mirror has the newest
-  // content. Keep it, and store it now.
+  // A save that never reached storage.local: keep it, and store it now.
   const unsaved = pending(id) ? mirrored(id) : undefined;
   if (unsaved !== undefined) {
-    await saveWidgetData(id, unsaved);
-    return normalize(unsaved);
+    const kept = recover
+      ? recover((await area.get(key(id)))[key(id)], unsaved)
+      : unsaved;
+    await saveWidgetData(id, kept);
+    return normalize(kept);
   }
   const stored = await area.get(key(id));
   const value: unknown = stored[key(id)];

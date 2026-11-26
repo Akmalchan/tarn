@@ -26,12 +26,25 @@ export const SCENE_LOAD: Readonly<Record<string, number>> = {
   contour: 0.164,
   clouds: 0.014,
   topology: 0.191,
-  canopy: 0.079,
+  canopy: 0.033,
   convergence: 0.01,
   ribbons: 0.05,
   fringe: 0.013,
   nightsky: 0.087,
   matrix: 0.084,
+  dune: 0.186,
+  chrome: 0.092,
+  orbit: 0.073,
+  fold: 0.198,
+  satin: 0.198,
+  sheets: 0.045,
+  slats: 0.143,
+  // These three by wall clock against their neighbours (between Matrix
+  // and Chrome): the timer overcounts Dusk's overlapping cut-outs badly
+  // (docs/wallpapers.md, "Measured cost").
+  brocade: 0.088,
+  ivory: 0.088,
+  dusk: 0.091,
 };
 
 /** A still photo costs nothing once drawn; scenes are light to heavier. */

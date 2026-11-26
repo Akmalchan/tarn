@@ -8,7 +8,7 @@
     "description": "Title of the side panel, which holds Tarn's settings. 12 characters at most."
   },
   "extDescription": {
-    "message": "Спокойное и ясное начало каждой вкладки.",
+    "message": "Настройте новую вкладку: живые обои, часы, поиск, заметки, задачи, погода и виджеты на своём коде. Бесплатно и приватно.",
     "description": "Store and extension-page description."
   }
 }

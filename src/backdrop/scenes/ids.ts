@@ -24,6 +24,16 @@ export const SCENE_IDS: readonly string[] = [
   'fringe',
   'nightsky',
   'matrix',
+  'dune',
+  'chrome',
+  'orbit',
+  'fold',
+  'satin',
+  'sheets',
+  'slats',
+  'brocade',
+  'ivory',
+  'dusk',
 ];
 
 export const DEFAULT_SCENE_ID = 'tarn';

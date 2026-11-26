@@ -55,6 +55,27 @@ describe('widget content', () => {
     expect(localStorage.getItem('tarn.widget.weather-a.pending')).toBeNull();
   });
 
+  it('lets a widget decide what an unsaved copy may replace', async () => {
+    await saveWidgetData('tasks-a', {lists: ['Work', 'Home']});
+    // A tab still running an older Tarn saves the shape it knows, and fails.
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(
+      new Error('Extension context invalidated.'),
+    );
+    await saveWidgetData('tasks-a', ['old']);
+    const seen: unknown[] = [];
+    const recover = (stored: unknown, unsaved: unknown) => {
+      seen.push(stored, unsaved);
+      return {lists: ['Work', 'Home'], added: unsaved};
+    };
+    const loaded = await loadWidgetData('tasks-a', raw => raw, recover);
+    expect(seen).toEqual([{lists: ['Work', 'Home']}, ['old']]);
+    expect(loaded).toEqual({lists: ['Work', 'Home'], added: ['old']});
+    // What it decided is stored, and nothing is left pending.
+    const stored = await fakeBrowser.storage.local.get('widget.tasks-a');
+    expect(stored['widget.tasks-a']).toEqual(loaded);
+    expect(localStorage.getItem('tarn.widget.tasks-a.pending')).toBeNull();
+  });
+
   it('trusts storage when every save landed', async () => {
     await saveWidgetData('notes-b', 'One');
     // Another computer's copy, or a stale mirror: storage wins.

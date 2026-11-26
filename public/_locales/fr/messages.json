@@ -8,7 +8,7 @@
     "description": "Title of the side panel, which holds Tarn's settings. 12 characters at most."
   },
   "extDescription": {
-    "message": "Un départ calme et clair pour chaque onglet.",
+    "message": "Personnalisez votre nouvel onglet : fonds animés, horloges, recherche, notes, tâches, météo et widgets à coder. Gratuit et privé.",
     "description": "Store and extension-page description."
   }
 }

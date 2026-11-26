@@ -76,12 +76,14 @@ How it gets there:
 
 ## Features
 
-- **16 live wallpapers** (WebGL2, no libraries), or your own photos.
+- **26 live wallpapers** (WebGL2, no libraries), or your own photos.
 - **15 clock faces**, from Classic to Flip, LCD, Neon, Analog and Fraktur.
 - **Widgets** on a fixed grid: bookmarks, notes, tasks, calendar, timer,
   weather, and custom widgets written as fragment shaders.
 - **Search box** using your browser's own engine, with bookmark
   suggestions, voice, Google Lens and AI Mode.
+- **A hidden command line**: press `/` to add a task or a note, start
+  the timer or change the wallpaper.
 - **Settings in the side panel**, searchable, light or dark, with
   keyboard shortcuts, sync through your browser account, automatic
   backups, export and import.

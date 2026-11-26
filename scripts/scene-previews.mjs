@@ -10,7 +10,13 @@
 // Needs a Chrome or Chromium binary; nothing is downloaded.
 
 import {spawn} from 'node:child_process';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -29,12 +35,22 @@ const MOMENTS = {
   contour: 20,
   clouds: 30,
   topology: 15,
-  canopy: 35,
+  canopy: 311,
   convergence: 10,
   ribbons: 20,
   fringe: 120,
   nightsky: 40,
   matrix: 45,
+  dune: 20,
+  chrome: 20,
+  orbit: 20,
+  fold: 40,
+  satin: 40,
+  sheets: 20,
+  slats: 20,
+  brocade: 20,
+  ivory: 20,
+  dusk: 17,
 };
 /** Twice a ~160x100 tile, for sharp thumbnails on 2x screens. */
 const WIDTH = 320;
@@ -59,12 +75,22 @@ const STILLS = {
   contour: [1920, 0.6],
   clouds: [1280, 0.8],
   topology: [1920, 0.6],
-  canopy: [1920, 0.6],
+  canopy: [1920, 0.8],
   convergence: [1280, 0.8],
   ribbons: [1600, 0.8],
   fringe: [1280, 0.8],
   nightsky: [1920, 0.8],
   matrix: [1920, 0.8],
+  dune: [1920, 0.8],
+  chrome: [1600, 0.8],
+  orbit: [1920, 0.8],
+  fold: [1600, 0.8],
+  satin: [1600, 0.8],
+  sheets: [1280, 0.8],
+  slats: [1280, 0.8],
+  brocade: [1600, 0.8],
+  ivory: [1600, 0.8],
+  dusk: [1920, 0.8],
 };
 
 const chrome = process.env.CHROME;
@@ -130,7 +156,7 @@ const evaluate = expression =>
       JSON.stringify({
         id,
         method: 'Runtime.evaluate',
-        params: {expression, returnByValue: true},
+        params: {expression, awaitPromise: true, returnByValue: true},
       }),
     );
   });
@@ -148,6 +174,13 @@ async function render(name, clock, width, height, quality, file) {
 
 try {
   await evaluate(code);
+  // Scenes with a picture of their own get it from public/.
+  for (const path of await evaluate('sceneArt()')) {
+    const data = readFileSync(join(root, 'public', path)).toString('base64');
+    await evaluate(
+      `provideArt(${JSON.stringify(path)}, "data:image/png;base64,${data}")`,
+    );
+  }
   const ids = process.argv.slice(2).length
     ? process.argv.slice(2)
     : Object.keys(MOMENTS);

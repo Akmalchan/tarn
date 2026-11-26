@@ -48,6 +48,10 @@ export const GLYPHS = {
   code: svg`<path d="M8.3 6.3l1.4 1.4L5.4 12l4.3 4.3-1.4 1.4L2.6 12zM15.7 6.3l5.7 5.7-5.7 5.7-1.4-1.4 4.3-4.3-4.3-4.3z"/><path d="M13.1 4.2l1.9.6-4.1 15-1.9-.6z"/>`,
   sparkle: svg`<path d="M12 2.5l2.3 6.2 6.2 2.3-6.2 2.3L12 19.5l-2.3-6.2L3.5 11l6.2-2.3z"/><path d="M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>`,
   search: svg`<path fill-rule="evenodd" d="M10.5 3a7.5 7.5 0 0 1 6 12l4.8 4.7-1.6 1.6-4.7-4.8A7.5 7.5 0 1 1 10.5 3zm0 2.2a5.3 5.3 0 1 0 0 10.6 5.3 5.3 0 0 0 0-10.6z"/>`,
+  play: svg`<path d="M8 4.6v14.8a1 1 0 0 0 1.5.9l12-7.4a1 1 0 0 0 0-1.8l-12-7.4a1 1 0 0 0-1.5.9z"/>`,
+  pause: svg`<rect x="5.5" y="4" width="4.5" height="16" rx="1.6"/><rect x="14" y="4" width="4.5" height="16" rx="1.6"/>`,
+  more: svg`<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>`,
+  prompt: svg`<path d="M4.6 6.2l5.8 5.8-5.8 5.8-1.5-1.5 4.3-4.3-4.3-4.3z"/><rect x="11.5" y="16.2" width="9.5" height="2.2" rx="1.1"/>`,
 } satisfies Record<string, SVGTemplateResult>;
 
 export type GlyphName = keyof typeof GLYPHS;

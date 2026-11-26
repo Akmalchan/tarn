@@ -181,6 +181,101 @@ describe('Renderer', () => {
     // Read back from the loop's next frame: no draw of its own.
     expect(drawsAtCapture).toBe(draws + 1);
   });
+
+  it('frosts tiles with a copy and one blended draw, whatever their number', () => {
+    const {fake, renderer} = start(sceneById('tarn'));
+    vi.advanceTimersByTime(200);
+    expect(fake.calls('generateMipmap')).toBe(0);
+    renderer.setTiles([10, 10, 136, 136, 200, 10, 136, 136], 1, 24);
+    const draws = fake.calls('drawArrays');
+    vi.advanceTimersByTime(500);
+    const frames = fake.calls('generateMipmap');
+    expect(frames).toBeGreaterThan(0);
+    // Each frame: the scene, the sharp copy, every tile at once.
+    expect(fake.calls('drawArrays') - draws).toBe(3 * frames);
+    expect(fake.calls('blendFuncSeparate')).toBe(frames);
+    // Blending is off again for the scene's own draw.
+    expect(fake.calls('enable')).toBe(fake.calls('disable'));
+    // Both programs are freed with the renderer.
+    renderer.dispose();
+    expect(fake.live.programs.size).toBe(0);
+  });
+
+  it('adds a mesh of light onto the base, with no frame of its own', () => {
+    const canopy = sceneById('canopy');
+    expect(canopy.mesh?.glow).toBe(true);
+    const {fake} = start(canopy);
+    vi.advanceTimersByTime(300);
+    const frames = fake.calls('drawArrays');
+    expect(frames).toBeGreaterThan(0);
+    // Every frame: clear to the base, then one blended draw of the points.
+    expect(fake.calls('clear')).toBe(frames);
+    expect(fake.calls('blendFunc')).toBe(frames);
+    expect(fake.calls('enable')).toBe(fake.calls('disable'));
+    // A solid mesh gets multisampled color and depth; light needs neither.
+    expect(fake.calls('renderbufferStorageMultisample')).toBe(0);
+    expect(fake.calls('blitFramebuffer')).toBe(0);
+  });
+
+  describe('a scene with a picture of its own', () => {
+    const dusk = sceneById('dusk');
+    const picture = {width: 2048, height: 2048, close: vi.fn()};
+
+    function serve(ok: boolean) {
+      vi.stubGlobal('location', {href: 'chrome-extension://tarn/newtab.html'});
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ok, blob: async () => ({})})),
+      );
+      vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(async () => picture),
+      );
+    }
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('waits for the picture, then lays its cut-outs over one another', async () => {
+      expect(dusk.art).toBe('/art/dusk.png');
+      expect(dusk.mesh?.layers).toBe(true);
+      serve(true);
+      const {fake} = start(dusk);
+      // Nothing is drawn before the picture is in.
+      expect(fake.calls('drawArrays')).toBe(0);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(String(vi.mocked(fetch).mock.calls[0]![0])).toBe(
+        'chrome-extension://tarn/art/dusk.png',
+      );
+      // Uploaded once, with mipmaps: it is drawn smaller than it is.
+      expect(fake.calls('generateMipmap')).toBe(1);
+      const frames = fake.calls('drawArrays');
+      expect(frames).toBeGreaterThan(0);
+      // Every frame: clear, then one blended draw; no depth, no
+      // multisampled frame.
+      expect(fake.calls('blendFunc')).toBe(frames);
+      expect(fake.calls('renderbufferStorageMultisample')).toBe(0);
+      expect(fake.calls('blitFramebuffer')).toBe(0);
+    });
+
+    it('shows the still when the picture cannot be had', async () => {
+      serve(false);
+      const onUnavailable = vi.fn();
+      const {fake} = start(dusk, {onUnavailable});
+      await vi.advanceTimersByTimeAsync(300);
+      expect(onUnavailable).toHaveBeenCalledTimes(1);
+      expect(fake.calls('drawArrays')).toBe(0);
+      expect(createImageBitmap).not.toHaveBeenCalled();
+    });
+  });
+
+  it('gives a solid mesh its multisampled frame', () => {
+    const {fake} = start(sceneById('fold'));
+    vi.advanceTimersByTime(300);
+    expect(fake.calls('drawArrays')).toBeGreaterThan(0);
+    expect(fake.calls('renderbufferStorageMultisample')).toBe(2);
+    expect(fake.calls('blitFramebuffer')).toBe(fake.calls('drawArrays'));
+    expect(fake.calls('blendFunc')).toBe(0);
+  });
 });
 
 describe('ghostSize', () => {

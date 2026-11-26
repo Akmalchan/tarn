@@ -5,10 +5,23 @@
 
 import {toBase64} from '../app/codec';
 import {averageHex, hexToRgb} from '../ui/color';
-import {GLASS_FRAGMENT, GLASS_VERTEX, MAX_TILES} from './glass';
+import {
+  GLASS_COPY_FRAGMENT,
+  GLASS_FRAGMENT,
+  GLASS_TILE_VERTEX,
+  GLASS_VERTEX,
+  MAX_TILES,
+  blurLevels,
+} from './glass';
 import {createNoiseTexture} from './noise-texture';
 import {QualityGovernor, initialQualityLevel} from './quality';
-import {VERTEX_SHADER, fragmentSource} from './scenes/glsl';
+import {
+  MESH_SAMPLES,
+  VERTEX_SHADER,
+  fragmentSource,
+  meshFragmentSource,
+  meshVertexSource,
+} from './scenes/glsl';
 import {DISPLAY_EDGE, getWallpaperImage} from '../wallpapers/store';
 import {DEFAULT_SCENE_ID, sceneById, sceneTone} from './scenes';
 import type {Scene} from './scenes/types';
@@ -121,6 +134,8 @@ interface CompiledScene {
   uColors: WebGLUniformLocation | null;
   uPhotoSize: WebGLUniformLocation | null;
   colors: Float32Array;
+  /** The page color a mesh is drawn over, 0..1. */
+  base: readonly [number, number, number];
 }
 
 /** A photo scene's image, uploaded once at the size the screen needs. */
@@ -132,21 +147,39 @@ interface PhotoTexture {
 }
 
 interface GlassProgram {
+  /** Copies the sharp frame to the canvas. */
+  copy: WebGLProgram;
+  /** Draws the frost over each tile. */
   program: WebGLProgram;
-  uFrame: WebGLUniformLocation | null;
   uResolution: WebGLUniformLocation | null;
   uScale: WebGLUniformLocation | null;
   uTiles: WebGLUniformLocation | null;
-  uTileCount: WebGLUniformLocation | null;
   uRadius: WebGLUniformLocation | null;
   uStrength: WebGLUniformLocation | null;
   uFrost: WebGLUniformLocation | null;
+  uLevels: WebGLUniformLocation | null;
 }
 
 /** The offscreen frame the glass pass reads, with its mipmaps. */
 interface FrameTarget {
   framebuffer: WebGLFramebuffer;
   texture: WebGLTexture;
+  width: number;
+  height: number;
+  /** How many mip levels the texture has. */
+  levels: number;
+  /** The coarsest level generateMipmap builds now; -1 before the first. */
+  top: number;
+}
+
+/**
+ * Where a mesh scene draws: multisampled color and depth, resolved into the
+ * glass frame or the canvas after each frame.
+ */
+interface MeshTarget {
+  framebuffer: WebGLFramebuffer;
+  color: WebGLRenderbuffer;
+  depth: WebGLRenderbuffer;
   width: number;
   height: number;
 }
@@ -228,6 +261,7 @@ export class Renderer {
   /** Tiles moved since the last frame: draw the next one without waiting. */
   private tilesMoved = false;
   private frame: FrameTarget | null = null;
+  private meshFrame: MeshTarget | null = null;
   private photo: PhotoTexture | null = null;
   /** The photo being decoded, if any. */
   private photoLoading: string | null = null;
@@ -258,6 +292,7 @@ export class Renderer {
       this.glass = null;
       this.shrink = null;
       this.frame = null;
+      this.meshFrame = null;
       this.photo = null;
       this.photoLoading = null;
       // Report the scene again once a frame is back on screen.
@@ -280,7 +315,10 @@ export class Renderer {
     // The page waits for this scene's first frame, even if it was already
     // on screen (switched away and back before the switch went through).
     this.shownSceneId = null;
-    if (!scene.photo) this.freePhoto();
+    if (!scene.photo && !scene.art) this.freePhoto();
+    if (!scene.mesh || scene.mesh.glow || scene.mesh.layers) {
+      this.freeMeshFrame();
+    }
     this.applySize();
     this.refresh();
   }
@@ -536,10 +574,14 @@ export class Renderer {
   dispose(): void {
     this.stopLoop();
     this.freeShrink();
+    this.freeMeshFrame();
     const gl = this.gl;
     if (gl) {
       for (const c of this.compiled.values()) gl.deleteProgram(c.program);
-      if (this.glass) gl.deleteProgram(this.glass.program);
+      if (this.glass) {
+        gl.deleteProgram(this.glass.copy);
+        gl.deleteProgram(this.glass.program);
+      }
       if (this.frame) {
         gl.deleteFramebuffer(this.frame.framebuffer);
         gl.deleteTexture(this.frame.texture);
@@ -738,7 +780,11 @@ export class Renderer {
     // A photo draws once its image is ready; until then the last frame (or
     // the page's base color) stays.
     if (!this.ready()) {
-      this.loadPhoto(this.scene.id);
+      if (!this.scene.art) this.loadPhoto(this.scene.id);
+      // A picture that couldn't be had is asked for once, not every frame.
+      else if (!this.failed.has(this.scene.id)) {
+        this.loadArt(this.scene.id, this.scene.art);
+      }
       return;
     }
     const compiled = this.compile(gl, this.scene);
@@ -751,21 +797,72 @@ export class Renderer {
         : null;
     const glass = target ? this.glassProgram(gl) : null;
 
+    const output = glass ? target!.framebuffer : null;
+    const mesh = this.scene.mesh;
+    // A mesh of light (`glow`) needs no frame of its own: see below.
+    const solid = mesh && !mesh.glow && !mesh.layers;
+    const meshFrame = solid ? this.meshTarget(gl, width, height) : null;
+    if (solid && !meshFrame) {
+      // No multisampled depth target here: the page shows the still.
+      this.failed.add(this.scene.id);
+      this.events.onUnavailable?.();
+      return;
+    }
+
     // With widgets on screen the scene goes to a texture first; otherwise
-    // straight to the canvas, exactly as before.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, glass ? target!.framebuffer : null);
+    // straight to the canvas. A mesh draws into its own multisampled frame
+    // with depth, over the scene's base color, and is resolved after.
+    gl.bindFramebuffer(
+      gl.FRAMEBUFFER,
+      meshFrame ? meshFrame.framebuffer : output,
+    );
     gl.viewport(0, 0, width, height);
     gl.useProgram(compiled.program);
     gl.uniform2f(compiled.uResolution, width, height);
     gl.uniform1f(compiled.uTime, this.clock * this.scene.speed);
     gl.uniform3fv(compiled.uColors, compiled.colors);
-    if (this.scene.photo && this.photo) {
+    if ((this.scene.photo || this.scene.art) && this.photo) {
       gl.activeTexture(gl.TEXTURE0 + PHOTO_UNIT);
       gl.bindTexture(gl.TEXTURE_2D, this.photo.texture);
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform2f(compiled.uPhotoSize, this.photo.width, this.photo.height);
     }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (mesh?.glow || mesh?.layers) {
+      // Points of light: each triangle is added onto the scene's base
+      // color, straight into the output. No depth (light adds up in any
+      // order) and no multisampling (their shader softens their edges).
+      // Cut-outs (`layers`) go the same way, but each covers what is
+      // under it instead of adding to it.
+      gl.clearColor(...compiled.base, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, mesh.glow ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.vertices);
+      gl.disable(gl.BLEND);
+    } else if (mesh && meshFrame) {
+      gl.clearColor(...compiled.base, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.vertices);
+      gl.disable(gl.DEPTH_TEST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, meshFrame.framebuffer);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, output);
+      gl.blitFramebuffer(
+        0,
+        0,
+        width,
+        height,
+        0,
+        0,
+        width,
+        height,
+        gl.COLOR_BUFFER_BIT,
+        gl.NEAREST,
+      );
+      gl.bindFramebuffer(gl.FRAMEBUFFER, output);
+    } else {
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     if (glass && target) this.drawGlass(gl, glass, target);
     if (!this.firstFrameDrawn) {
       this.firstFrameDrawn = true;
@@ -779,9 +876,50 @@ export class Renderer {
     this.releaseGhostWaiters(true);
   }
 
-  /** Whether the current scene can draw: a photo needs its image. */
+  /**
+   * Whether the current scene can draw: a photo needs its image, and a
+   * scene with a picture of its own (`art`) needs that.
+   */
   private ready(): boolean {
-    return !this.scene.photo || this.photo?.id === this.scene.id;
+    return (
+      (!this.scene.photo && !this.scene.art) || this.photo?.id === this.scene.id
+    );
+  }
+
+  /**
+   * Fetches a scene's own picture from the extension's files, off the page
+   * in the worker, and uploads it once, with mipmaps (it is drawn smaller
+   * than it is on most screens). If it can't be had, the page shows the
+   * scene's still.
+   */
+  private loadArt(id: string, path: string): void {
+    if (this.photoLoading === id) return;
+    this.photoLoading = id;
+    void fetch(new URL(path, globalThis.location.href))
+      .then(response => (response.ok ? response.blob() : null))
+      .then(blob => (blob ? createImageBitmap(blob) : null))
+      .catch(() => null)
+      .then(bitmap => {
+        if (this.photoLoading !== id) {
+          bitmap?.close();
+          return;
+        }
+        this.photoLoading = null;
+        const gl = this.gl;
+        if (!bitmap) {
+          if (this.scene.id === id) {
+            this.failed.add(id);
+            this.events.onUnavailable?.();
+          }
+          return;
+        }
+        if (!gl) {
+          bitmap.close();
+          return;
+        }
+        this.uploadPhoto(gl, id, bitmap, true);
+        if (this.scene.id === id) this.refresh();
+      });
   }
 
   /** The size to decode the current photo at; see {@link photoDecodeSize}. */
@@ -836,6 +974,7 @@ export class Renderer {
     gl: WebGL2RenderingContext,
     id: string,
     bitmap: ImageBitmap,
+    mipmaps = false,
   ): void {
     const texture = gl.createTexture();
     if (!texture) {
@@ -852,7 +991,12 @@ export class Renderer {
       gl.UNSIGNED_BYTE,
       bitmap,
     );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    if (mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+    );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -874,20 +1018,107 @@ export class Renderer {
     glass: GlassProgram,
     target: FrameTarget,
   ): void {
+    const scale = target.width / this.cssWidth;
+    const levels = blurLevels(scale);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0 + FRAME_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    // Mipmaps only as far as the glass reads them.
+    const top = Math.min(levels.wide, target.levels - 1);
+    if (target.top !== top) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, top);
+      target.top = top;
+    }
     gl.generateMipmap(gl.TEXTURE_2D);
+    // The sharp frame everywhere, then the frost blended over each tile:
+    // only a tile's own pixels pay for the blur, however many tiles.
+    gl.useProgram(glass.copy);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.useProgram(glass.program);
     gl.uniform2f(glass.uResolution, target.width, target.height);
-    gl.uniform1f(glass.uScale, target.width / this.cssWidth);
+    gl.uniform1f(glass.uScale, scale);
     gl.uniform4fv(glass.uTiles, this.tiles);
-    gl.uniform1i(glass.uTileCount, this.tileCount);
     gl.uniform1f(glass.uRadius, this.glassRadius);
     gl.uniform1f(glass.uStrength, this.glassStrength);
     gl.uniform1f(glass.uFrost, sceneTone(this.scene) === 'light' ? 0.28 : 0.09);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform2f(glass.uLevels, levels.soft, levels.wide);
+    gl.enable(gl.BLEND);
+    // The canvas stays opaque: only color is blended.
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.drawArrays(gl.TRIANGLES, 0, 6 * this.tileCount);
+    gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** A mesh scene's multisampled color and depth, at the canvas size. */
+  private meshTarget(
+    gl: WebGL2RenderingContext,
+    width: number,
+    height: number,
+  ): MeshTarget | null {
+    const current = this.meshFrame;
+    if (current && current.width === width && current.height === height) {
+      return current;
+    }
+    this.freeMeshFrame();
+    const framebuffer = gl.createFramebuffer();
+    const color = gl.createRenderbuffer();
+    const depth = gl.createRenderbuffer();
+    if (!framebuffer || !color || !depth) return null;
+    const samples = Math.min(
+      MESH_SAMPLES,
+      gl.getParameter(gl.MAX_SAMPLES) as number,
+    );
+    gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+    gl.renderbufferStorageMultisample(
+      gl.RENDERBUFFER,
+      samples,
+      gl.RGBA8,
+      width,
+      height,
+    );
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorageMultisample(
+      gl.RENDERBUFFER,
+      samples,
+      gl.DEPTH_COMPONENT24,
+      width,
+      height,
+    );
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferRenderbuffer(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.RENDERBUFFER,
+      color,
+    );
+    gl.framebufferRenderbuffer(
+      gl.FRAMEBUFFER,
+      gl.DEPTH_ATTACHMENT,
+      gl.RENDERBUFFER,
+      depth,
+    );
+    const complete =
+      gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.meshFrame = {framebuffer, color, depth, width, height};
+    if (!complete) {
+      this.freeMeshFrame();
+      return null;
+    }
+    return this.meshFrame;
+  }
+
+  /** Frees a mesh's frame once another scene shows (it is the largest). */
+  private freeMeshFrame(): void {
+    const gl = this.gl;
+    const frame = this.meshFrame;
+    this.meshFrame = null;
+    if (!gl || !frame) return;
+    gl.deleteFramebuffer(frame.framebuffer);
+    gl.deleteRenderbuffer(frame.color);
+    gl.deleteRenderbuffer(frame.depth);
   }
 
   /** The texture the scene renders into when widgets need frosting. */
@@ -937,14 +1168,18 @@ export class Renderer {
       gl.deleteTexture(texture);
       return null;
     }
-    this.frame = {framebuffer, texture, width, height};
+    this.frame = {framebuffer, texture, width, height, levels, top: -1};
     return this.frame;
   }
 
   private glassProgram(gl: WebGL2RenderingContext): GlassProgram | null {
     if (this.glass || this.glassFailed) return this.glass;
-    const program = linkProgram(gl, GLASS_VERTEX, GLASS_FRAGMENT);
-    if (!program) {
+    const copy = linkProgram(gl, GLASS_VERTEX, GLASS_COPY_FRAGMENT);
+    const program = copy
+      ? linkProgram(gl, GLASS_TILE_VERTEX, GLASS_FRAGMENT)
+      : null;
+    if (!copy || !program) {
+      if (copy) gl.deleteProgram(copy);
       // Widgets can't be frosted: the page shows the still and CSS glass.
       if (!gl.isContextLost()) {
         this.glassFailed = true;
@@ -954,18 +1189,20 @@ export class Renderer {
     }
     const u = (name: string) => gl.getUniformLocation(program, name);
     this.glass = {
+      copy,
       program,
-      uFrame: u('uFrame'),
       uResolution: u('uResolution'),
       uScale: u('uScale'),
       uTiles: u('uTiles'),
-      uTileCount: u('uTileCount'),
       uRadius: u('uRadius'),
       uStrength: u('uStrength'),
       uFrost: u('uFrost'),
+      uLevels: u('uLevels'),
     };
-    gl.useProgram(program);
-    gl.uniform1i(this.glass.uFrame, FRAME_UNIT);
+    for (const p of [copy, program]) {
+      gl.useProgram(p);
+      gl.uniform1i(gl.getUniformLocation(p, 'uFrame'), FRAME_UNIT);
+    }
     return this.glass;
   }
 
@@ -976,11 +1213,13 @@ export class Renderer {
     const cached = this.compiled.get(scene.id);
     if (cached || this.failed.has(scene.id)) return cached ?? null;
 
-    const program = linkProgram(
-      gl,
-      VERTEX_SHADER,
-      fragmentSource(scene.fragment),
-    );
+    const program = scene.mesh
+      ? linkProgram(
+          gl,
+          meshVertexSource(scene.mesh.vertex),
+          meshFragmentSource(scene.fragment),
+        )
+      : linkProgram(gl, VERTEX_SHADER, fragmentSource(scene.fragment));
     if (!program) {
       // Not this scene on this GPU: the page shows its still instead. (A
       // lost context fails everything; it is retried once restored.)
@@ -997,10 +1236,13 @@ export class Renderer {
       uColors: gl.getUniformLocation(program, 'uColors'),
       uPhotoSize: gl.getUniformLocation(program, 'uPhotoSize'),
       colors: new Float32Array(scene.colors.flatMap(hexToRgb)),
+      base: hexToRgb(scene.base),
     };
     gl.useProgram(program);
     gl.uniform1i(gl.getUniformLocation(program, 'uNoise'), 0);
     gl.uniform1i(gl.getUniformLocation(program, 'uPhoto'), PHOTO_UNIT);
+    // A scene's own picture shares the photo's unit: never both at once.
+    gl.uniform1i(gl.getUniformLocation(program, 'uArt'), PHOTO_UNIT);
     this.compiled.set(scene.id, compiled);
     return compiled;
   }

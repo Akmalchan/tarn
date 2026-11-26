@@ -22,6 +22,16 @@ export interface Release {
  * changes people would notice, not the whole CHANGELOG.
  */
 export const RELEASES: readonly Release[] = [
+  {
+    version: '1.0.2',
+    notes: [
+      'whatsNew.v1_0_2.wallpapers',
+      'whatsNew.v1_0_2.tasks',
+      'whatsNew.v1_0_2.timer',
+      'whatsNew.v1_0_2.command',
+      'whatsNew.v1_0_2.glass',
+    ],
+  },
   {version: '1.0.1', notes: ['whatsNew.v1_0_1.fixes']},
   {
     version: '1.0.0',

@@ -9,6 +9,7 @@ import {LocaleController, locale, t} from '../i18n';
 import {aiModeOn, type SearchSettings} from '../settings/schema';
 import {isComposing} from '../app/shortcuts';
 import {addressUrl} from './address';
+import {searchWeb} from './web';
 
 // The search box under the clock, shaped and behaving like the browser's
 // own new-tab search box (a pill with a soft shadow, gray icons, a
@@ -1058,28 +1059,8 @@ export class TarnSearch extends LitElement {
   }
 
   /** The browser's own search, with its default engine. */
-  private async search(text: string): Promise<void> {
-    const api = typeof browser !== 'undefined' ? browser?.search : undefined;
-    try {
-      if (import.meta.env.FIREFOX) {
-        await (
-          api as unknown as {
-            search(options: {
-              query: string;
-              disposition?: string;
-            }): Promise<void>;
-          }
-        ).search({query: text, disposition: 'CURRENT_TAB'});
-      } else {
-        await (
-          api as unknown as {
-            query(options: {text: string; disposition?: string}): Promise<void>;
-          }
-        ).query({text, disposition: 'CURRENT_TAB'});
-      }
-    } catch (error) {
-      console.warn('[tarn] search failed:', error);
-    }
+  private search(text: string): Promise<void> {
+    return searchWeb(text);
   }
 
   private ask(text: string): void {

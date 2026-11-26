@@ -8,7 +8,7 @@
     "description": "Title of the side panel, which holds Tarn's settings. 12 characters at most."
   },
   "extDescription": {
-    "message": "Ein ruhiger, klarer Start für jeden Tab.",
+    "message": "Gestalte deinen neuen Tab: lebendige Hintergründe, Uhren, Suche, Notizen, Aufgaben, Wetter und selbst programmierte Widgets. Gratis.",
     "description": "Store and extension-page description."
   }
 }

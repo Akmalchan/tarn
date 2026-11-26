@@ -4,6 +4,22 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-11-25
+
+- Ten new wallpapers: Dune, Chrome, Orbit, Fold, Satin, Sheets, Slats,
+  Brocade, Ivory and Dusk. Canopy is a new picture, and lighter.
+- Tasks can hold several lists, as tabs on a folder.
+- The Timer is a ring with quick lengths (15, 25 and 45 minutes), and it
+  can count the days to a date, or since one.
+- A hidden command line: press `/` (or the key under Esc) and type
+  `task buy milk`, `note …`, `timer 10` or `wallpaper` and a name.
+  Anything else you type there searches the web. `/` no longer jumps to
+  the search box; Cmd/Ctrl+K still does.
+- Frosted glass behind widgets is smoother over busy wallpapers and
+  lighter on the graphics chip.
+- Updating never loses tasks or timers, also when an old tab is still
+  open during the update.
+
 ## [1.0.1] - 2026-10-22
 
 Bug fixes and optimizations.

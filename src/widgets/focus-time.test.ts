@@ -7,9 +7,16 @@ import {describe, expect, it} from 'vitest';
 import {
   MAX_MS,
   cleanDuration,
+  dayCount,
+  dayLeft,
+  dayStart,
+  daysUntil,
   format,
+  nextHourMs,
   nextTickMs,
+  parseDay,
   parseDuration,
+  today,
 } from './focus-time';
 
 describe('parseDuration', () => {
@@ -73,5 +80,110 @@ describe('nextTickMs', () => {
     expect(nextTickMs(60_000)).toBe(1005);
     // The end: the tick lands just after zero.
     expect(400 - nextTickMs(400)).toBeLessThan(0);
+  });
+});
+
+// Times on this computer's clock, whatever its time zone.
+const at = (y: number, m: number, d: number, h = 12, min = 0) =>
+  new Date(y, m - 1, d, h, min).getTime();
+
+describe('parseDay', () => {
+  it('keeps a real date', () => {
+    expect(parseDay('2026-12-17')).toBe('2026-12-17');
+    expect(parseDay('2028-02-29')).toBe('2028-02-29');
+  });
+
+  it.each([
+    '2026-02-31',
+    '2027-02-29',
+    '2026-13-01',
+    '2026-00-10',
+    '26-12-17',
+    '2026-12-17T10:00',
+    '1899-12-31',
+    '',
+    null,
+    20261217,
+  ])('refuses %j', value => {
+    expect(parseDay(value)).toBeNull();
+  });
+});
+
+describe('days', () => {
+  it('names today as stored', () => {
+    expect(today(at(2026, 11, 4, 23, 59))).toBe('2026-11-04');
+    expect(today(at(2026, 1, 1, 0, 0))).toBe('2026-01-01');
+  });
+
+  it('counts calendar days, not 24-hour steps', () => {
+    expect(daysUntil('2026-12-17', at(2026, 11, 24, 21))).toBe(23);
+    // One minute before midnight is still a whole day away.
+    expect(daysUntil('2026-11-25', at(2026, 11, 24, 23, 59))).toBe(1);
+    expect(daysUntil('2026-11-24', at(2026, 11, 24, 0, 1))).toBe(0);
+    expect(daysUntil('2026-07-05', at(2026, 11, 24))).toBe(-142);
+    // Across a year, and across the clocks changing in spring and autumn.
+    expect(daysUntil('2027-01-01', at(2026, 12, 31))).toBe(1);
+    expect(daysUntil('2026-04-01', at(2026, 3, 1))).toBe(31);
+    expect(daysUntil('2026-11-15', at(2026, 10, 15))).toBe(31);
+  });
+
+  it('starts a day at midnight here', () => {
+    expect(dayStart('2026-12-17')).toBe(at(2026, 12, 17, 0));
+  });
+});
+
+describe('dayCount', () => {
+  const now = at(2026, 11, 24, 21);
+
+  it('counts days to a day ahead', () => {
+    expect(dayCount('2026-12-17', now)).toEqual({kind: 'until', value: 23});
+    expect(dayCount('2026-11-26', now)).toEqual({kind: 'until', value: 2});
+  });
+
+  it('counts hours the day before', () => {
+    expect(dayCount('2026-11-25', now)).toEqual({kind: 'hours', value: 3});
+    expect(dayCount('2026-11-25', at(2026, 11, 24, 23, 30))).toEqual({
+      kind: 'hours',
+      value: 1,
+    });
+    expect(dayCount('2026-11-25', at(2026, 11, 24, 0, 0))).toEqual({
+      kind: 'hours',
+      value: 24,
+    });
+  });
+
+  it('says today on the day', () => {
+    expect(dayCount('2026-11-24', now)).toEqual({kind: 'today'});
+  });
+
+  it('counts up from a day behind', () => {
+    expect(dayCount('2026-11-23', now)).toEqual({kind: 'since', value: 1});
+    expect(dayCount('2026-07-05', now)).toEqual({kind: 'since', value: 142});
+  });
+});
+
+describe('dayLeft', () => {
+  const start = dayStart('2026-12-17');
+
+  it('drains from when the day was set to its start', () => {
+    const since = start - 10 * 86_400_000;
+    expect(dayLeft('2026-12-17', since, since)).toBe(1);
+    expect(dayLeft('2026-12-17', since, start - 86_400_000)).toBeCloseTo(0.1);
+    expect(dayLeft('2026-12-17', since, start)).toBe(0);
+    expect(dayLeft('2026-12-17', since, start + 5)).toBe(0);
+  });
+
+  it('copes with a broken start', () => {
+    expect(dayLeft('2026-12-17', start + 1000, start - 1000)).toBe(1);
+    expect(dayLeft('2026-12-17', 0, start - 1000)).toBeGreaterThan(0);
+  });
+});
+
+describe('nextHourMs', () => {
+  it('lands just after the next whole hour', () => {
+    const hour = 3_600_000;
+    expect(nextHourMs(5 * hour)).toBe(hour + 50);
+    expect(nextHourMs(5 * hour + 1)).toBe(hour + 49);
+    expect(nextHourMs(6 * hour - 1)).toBe(51);
   });
 });

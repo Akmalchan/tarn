@@ -19,6 +19,16 @@ const images = import.meta.glob<string>(
   {query: '?inline', import: 'default', eager: true},
 );
 /** A shipped image's size in bytes, 0 if missing. */
+/** The size in bytes of each scene's own picture (`Scene.art`). */
+const art = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('../../../public/art/*.png', {
+      query: '?inline',
+      import: 'default',
+      eager: true,
+    }),
+  ).map(([path, url]) => [path, (url.split(',')[1]?.length ?? 0) * 0.75]),
+);
 const size = (path: string) =>
   ((images[`../../../public${path}`] ?? '').split(',')[1]?.length ?? 0) * 0.75;
 
@@ -42,7 +52,14 @@ describe('scenes', () => {
     // Up to 1x, or the screen's density (capped) for hairline scenes.
     expect(scene.resolution).toBeLessThanOrEqual(2);
     expect(scene.speed).toBeGreaterThan(0);
-    expect(scene.fragment).toContain('vec3 scene(vec2 uv, float t)');
+    if (scene.mesh) {
+      // A mesh brings both shaders, each with its own main().
+      expect(scene.mesh.vertex).toContain('void main()');
+      expect(scene.fragment).toContain('void main()');
+      expect(scene.mesh.vertices % 3).toBe(0);
+    } else {
+      expect(scene.fragment).toContain('vec3 scene(vec2 uv, float t)');
+    }
   });
 
   it.each(SCENES)('$id has a thumbnail and a still picture', scene => {
@@ -53,9 +70,27 @@ describe('scenes', () => {
     expect(size(picture!)).toBeLessThan(350 * 1024);
   });
 
-  it('keeps the still pictures under about 1 MB together', () => {
+  it('keeps the still pictures under about 1.45 MB together', () => {
+    // 1 MB for sixteen scenes until 2026-11-10; 1.25 MB for twenty-three
+    // until 2026-11-25; raised for twenty-six.
     const total = SCENES.reduce((sum, s) => sum + size(scenePicture(s)!), 0);
-    expect(total).toBeLessThan(1024 * 1024);
+    expect(total).toBeLessThan(1.45 * 1024 * 1024);
+  });
+
+  it("ships a scene's own picture, and keeps it small", () => {
+    const withArt = SCENES.filter(scene => scene.art);
+    expect(withArt.map(scene => scene.id)).toEqual(['dusk']);
+    for (const scene of withArt) {
+      expect(scene.fragment).toContain('uniform sampler2D uArt;');
+      expect(art[`../../../public${scene.art}`]).toBeGreaterThan(0);
+      expect(art[`../../../public${scene.art}`]).toBeLessThan(512 * 1024);
+    }
+  });
+
+  it('draws a mesh one way only: solid, light or cut-outs', () => {
+    for (const {mesh} of SCENES) {
+      expect(Boolean(mesh?.glow) && Boolean(mesh?.layers)).toBe(false);
+    }
   });
 
   it('has no still picture for a photo', () => {
